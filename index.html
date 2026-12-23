@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON RUSH — Arcade Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#080d19;color:#e5e7eb;font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;padding:22px}
+main{width:min(100%,560px)}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.eyebrow{font-size:11px;letter-spacing:.3em;color:#a78bfa;font-weight:800}.brand{font-size:26px;font-weight:950;letter-spacing:.12em}.muted{color:#94a3b8;font-size:12px}.best{text-align:right}.best strong{display:block;color:#67e8f9;font-size:20px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:12px}.panel{background:#101522;border:1px solid #263248;border-radius:13px;padding:11px}.stat{font-size:22px;font-weight:850;font-variant-numeric:tabular-nums}
+.arena{position:relative}canvas{display:block;width:100%;height:auto;aspect-ratio:4/5;background:#080d19;border:1px solid #263248;border-radius:13px;touch-action:none}
+.overlay{position:absolute;inset:1px;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#080d19e8;border-radius:13px}.overlay-inner{max-width:310px}.ship{font-size:48px}.overlay h1{font-size:32px;margin:8px 0;color:#c4b5fd}.overlay p{color:#cbd5e1;line-height:1.5;font-size:14px;margin:0 0 20px}
+button{cursor:pointer;border:1px solid #35445d;border-radius:10px;padding:12px 15px;background:#192438;color:white;font-weight:750;font-size:15px;touch-action:none}button:active{transform:scale(.97);background:#304667}.primary{background:#713cff;border-color:#916aff;width:100%}.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:12px}.controls button{font-size:18px}.instructions{display:flex;justify-content:space-between;gap:10px;margin:12px 2px;color:#94a3b8;font-size:11px}.mission{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}.mission strong{font-size:13px}.energy{text-align:right;color:#67e8f9;font-weight:800}.footer{text-align:center;color:#64748b;font-size:10px;letter-spacing:.15em;margin:16px 0}
+@media(max-width:390px){body{padding:12px}.brand{font-size:22px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="eyebrow">ARCADE / 001</div><div class="brand">NEON RUSH</div></div><div class="best muted">HIGH SCORE<strong id="best">0</strong></div></header>
+<section class="stats">
+ <div class="panel"><div class="muted">SCORE</div><div class="stat" id="score">0</div></div>
+ <div class="panel"><div class="muted">LEVEL</div><div class="stat" id="level">1</div></div>
+ <div class="panel"><div class="muted">LIVES</div><div class="stat" id="lives" style="color:#f472b6">♥ ♥ ♥</div></div>
+</section>
+<div class="arena">
+ <canvas id="game" width="480" height="600" aria-label="Neon Rush game area"></canvas>
+ <div class="overlay" id="overlay"><div class="overlay-inner"><div class="ship">🚀</div><h1 id="overlayTitle">READY?</h1><p id="overlayMessage">Dodge the red obstacles. Collect cyan energy orbs. Survive as long as possible.</p><button class="primary" id="start">START GAME ▶</button></div></div>
+</div>
+<div class="instructions"><span>DESKTOP: ← → or A / D</span><span>MOBILE: use controls below</span></div>
+<div class="controls"><button id="left" aria-label="Move left">◀</button><button id="pause">Ⅱ PAUSE</button><button id="right" aria-label="Move right">▶</button></div>
+<div class="panel mission"><div><strong>MISSION</strong><div class="muted" id="mission">Collect 10 energy orbs to advance.</div></div><div class="energy">ENERGY<div id="energy">0 / 10</div></div></div>
+<div class="footer">NEON RUSH • A MINI ARCADE ORIGINAL</div>
+</main>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d'),W=480,H=600;
+ let state='ready',score=0,level=1,lives=3,energy=0,frame=0,spawn=0,items=[],stars=[],keys={},last=0,best=0;
+ try{best=Number(localStorage.getItem('neonrush-best'))||0}catch(e){}
+ const player={x:W/2,y:H-78,r:15,speed:6,inv:0};
+ $('best').textContent=best;
+ function reset(){score=0;level=1;lives=3;energy=0;frame=0;spawn=0;items=[];player.x=W/2;player.inv=0;stars=Array.from({length:65},()=>({x:Math.random()*W,y:Math.random()*H,s:.5+Math.random()*2}));update()}
+ function update(){$('score').textContent=score;$('level').textContent=level;$('lives').textContent='♥ '.repeat(lives)||'—';$('energy').textContent=energy+' / 10';$('mission').textContent=energy>=10?'Level complete!':(10-energy)+' more orbs to next level';$('best').textContent=best}
+ function overlay(title,msg,btn){$('overlayTitle').textContent=title;$('overlayMessage').textContent=msg;$('start').textContent=btn;$('overlay').style.display='flex'}
+ function start(){if(state==='paused'){pause();return}reset();state='playing';$('overlay').style.display='none';last=performance.now();requestAnimationFrame(loop)}
+ function pause(){if(state==='playing'){state='paused';overlay('PAUSED','Take a breather. Your run is waiting.','RESUME ▶')}else if(state==='paused'){state='playing';$('overlay').style.display='none';last=performance.now();requestAnimationFrame(loop)}}
+ function end(){state='over';if(score>best){best=score;try{localStorage.setItem('neonrush-best',best)}catch(e){}}update();overlay('GAME OVER','Final score: '+score+' • Level reached: '+level,'PLAY AGAIN ↻')}
+ function spawnItem(){const orb=Math.random()<.32;items.push({x:25+Math.random()*(W-50),y:-25,r:orb?9:15,type:orb?'orb':'rock',speed:(2.5+level*.55)*(.8+Math.random()*.5),spin:Math.random()*6})}
+ function circle(x,y,r,color,glow){ctx.save();ctx.shadowBlur=glow;ctx.shadowColor=color;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.restore()}
+ function draw(){
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#080d19';ctx.fillRect(0,0,W,H);
+  for(const s of stars){ctx.fillStyle='rgba(150,180,255,'+(.25+s.s*.22)+')';ctx.fillRect(s.x,s.y,2,2)}
+  ctx.strokeStyle='rgba(70,90,140,.12)';ctx.lineWidth=1;for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+  for(const it of items){if(it.type==='orb'){circle(it.x,it.y,it.r,'#36e5ff',19);circle(it.x,it.y,3,'white',8)}else{ctx.save();ctx.translate(it.x,it.y);ctx.rotate(it.spin);ctx.shadowBlur=15;ctx.shadowColor='#ff315e';ctx.fillStyle='#e52e57';ctx.strokeStyle='#ff9aae';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<8;i++){let a=i*Math.PI/4,r=i%2?it.r*.72:it.r,x=Math.cos(a)*r,y=Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}}
+  if(player.inv%8<5||!player.inv){ctx.save();ctx.translate(player.x,player.y);ctx.shadowBlur=22;ctx.shadowColor='#a78bfa';ctx.fillStyle='#b7a0ff';ctx.strokeStyle='#f2eaff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-23);ctx.lineTo(17,17);ctx.lineTo(0,10);ctx.lineTo(-17,17);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#48e8ff';ctx.beginPath();ctx.moveTo(-5,13);ctx.lineTo(0,25+Math.random()*8);ctx.lineTo(5,13);ctx.fill();ctx.restore()}
+ }
+ function loop(now){if(state!=='playing')return;const dt=Math.min((now-last)/16.67,2);last=now;frame++;
+  for(const s of stars){s.y+=s.s*dt*1.4;if(s.y>H){s.y=0;s.x=Math.random()*W}}
+  if(keys.left)player.x-=player.speed*dt;if(keys.right)player.x+=player.speed*dt;player.x=Math.max(20,Math.min(W-20,player.x));if(player.inv>0)player.inv-=dt;
+  spawn+=dt;if(spawn>Math.max(18,55-level*4)){spawn=0;spawnItem()}
+  for(let i=items.length-1;i>=0;i--){let it=items[i];it.y+=it.speed*dt;it.spin+=.035*dt;let d=Math.hypot(it.x-player.x,it.y-player.y);
+   if(d<it.r+13){if(it.type==='orb'){score+=25;energy++;if(energy>=10){energy=0;level++;score+=100}}else if(player.inv<=0){lives--;player.inv=65;if(lives<=0){items.splice(i,1);end();return}}items.splice(i,1);update();continue}
+   if(it.y>H+30){items.splice(i,1);if(it.type==='rock'){score+=2;update()}}
+  }
+  draw();requestAnimationFrame(loop)
+ }
+ function move(k,v){keys[k]=v}
+ $('start').addEventListener('click',()=>{if(state==='paused')pause();else start()});$('pause').addEventListener('click',pause);
+ function bindButton(el,k){el.addEventListener('pointerdown',e=>{e.preventDefault();move(k,true)});['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>move(k,false)))}
+ bindButton($('left'),'left');bindButton($('right'),'right');
+ window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight',' ','a','d','A','D'].includes(e.key))e.preventDefault();if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')move('left',true);if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')move('right',true);if(e.key===' '&&state==='playing')pause()});
+ window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')move('left',false);if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')move('right',false)});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing')pause()});
+ reset();draw();
+})();
+</script>
+</body>
+</html>
